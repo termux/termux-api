@@ -1,11 +1,16 @@
 package com.termux.api.apis;
 
 import android.app.Notification;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.util.JsonWriter;
+
+import androidx.annotation.NonNull;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -33,8 +38,16 @@ public class NotificationListAPI {
 
 
     static void listNotifications(Context context, JsonWriter out) throws Exception {
-        NotificationService notificationService = NotificationService.get();
-        StatusBarNotification[] notifications = notificationService.getActiveNotifications();
+        StatusBarNotification[] notifications = null;
+        try {
+            NotificationService notificationService = NotificationService.getNotificationListenerService(context);
+            notifications = notificationService.getActiveNotifications();
+        } catch (Throwable t) {
+            Logger.logStackTraceWithMessage("Failed to get active notifications", t);
+            out.beginObject().name("API_ERROR").value("Failed to get active notifications:\n" + Logger.getStackTraceString(t)).endObject();
+        }
+
+        notifications = notifications != null ? notifications : new StatusBarNotification[]{};
 
         out.beginArray();
         for (StatusBarNotification n : notifications) {
@@ -110,6 +123,55 @@ public class NotificationListAPI {
         @Override
         public void onListenerDisconnected() {
             _this = null;
+        }
+
+
+
+        public static NotificationService getNotificationListenerService(@NonNull Context context) {
+            NotificationService notificationService = NotificationService.get();
+            if (notificationService != null) {
+                return notificationService;
+            }
+
+            // Attempt to activate `NotificationListenerService` and then check every 1s for next 15s
+            // to see if it became active.
+            Logger.logDebug(LOG_TAG, "Waiting for NotificationListenerService");
+            tryActivateNotificationListenerService(context);
+            int maxAttempts = 15;
+            for (int i = 0; i < maxAttempts; i++) {
+                notificationService = NotificationService.get();
+                if (notificationService != null) {
+                    Logger.logDebug(LOG_TAG, "NotificationListenerService is active now");
+                    return notificationService;
+                }
+
+                try {
+                    Thread.sleep(1000);
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException("Thread interrupted while waiting for NotificationListenerService to become active");
+                }
+            }
+
+            throw new IllegalStateException("The NotificationListenerService is still not active after 15s");
+        }
+
+        public static void tryActivateNotificationListenerService(@NonNull Context context) {
+            // - https://stackoverflow.com/questions/45124673/notification-listener-service-does-not-work-after-app-is-crashed/47964645#47964645
+            try {
+                ComponentName componentName = new ComponentName(context, NotificationService.class);
+
+                PackageManager packageManager = context.getPackageManager();
+                packageManager.setComponentEnabledSetting(componentName,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+                packageManager.setComponentEnabledSetting(componentName,
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    requestRebind(componentName);
+                }
+            } catch (Exception e) {
+                throw new IllegalStateException("Failed to activate NotificationListenerService", e);
+            }
         }
     }
 

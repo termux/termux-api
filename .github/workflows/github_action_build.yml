@@ -20,6 +20,8 @@ jobs:
 
       - name: Build
         shell: bash {0}
+        env:
+          PULL_REQUEST_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           exit_on_error() { echo "$1"; exit 1; }
 
@@ -30,7 +32,7 @@ jobs:
           echo "Setting vars"
 
           if [ "$GITHUB_EVENT_NAME" == "pull_request" ]; then
-              GITHUB_SHA="${{ github.event.pull_request.head.sha }}" # Do not use last merge commit set in GITHUB_SHA
+              GITHUB_SHA="$PULL_REQUEST_HEAD_SHA" # Do not use last merge commit set in GITHUB_SHA
           fi
 
           # Set RELEASE_VERSION_NAME to "<CURRENT_VERSION_NAME>+<last_commit_hash>"

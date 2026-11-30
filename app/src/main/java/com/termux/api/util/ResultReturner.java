@@ -57,7 +57,7 @@ public abstract class ResultReturner {
     private static final String SOCKET_INPUT_EXTRA = "socket_input";
 
     /**
-     * An extra intent parameter for the `pid` of the API server that sent the command returned by
+     * An `int` extra intent parameter for the `pid` of the API server that sent the command returned by
      * `getpid()`.
      *
      * A `pid` and `starttime` combo can uniquely identify a process even if pid gets recycled,
@@ -71,7 +71,7 @@ public abstract class ResultReturner {
     private static final String API_SERVER_PID_EXTRA = "api_server_pid";
 
     /**
-     * An extra intent parameter for the `uid` of the API server that sent the command returned by
+     * An `int` extra intent parameter for the `uid` of the API server that sent the command returned by
      * `getuid()`.
      *
      * This is passed by the client themselves and is considered untrusted, it must not be used for
@@ -82,7 +82,7 @@ public abstract class ResultReturner {
     private static final String API_SERVER_UID_EXTRA = "api_server_uid";
 
     /**
-     * An extra intent parameter for the `starttime` of the API server that sent the command
+     * A `long` extra intent parameter for the `starttime` of the API server that sent the command
      * from the field 22 of `/proc/<pid>/stat` file.
      *
      * A `pid` and `starttime` combo can uniquely identify a process even if pid gets recycled,
@@ -242,7 +242,7 @@ public abstract class ResultReturner {
         newIntent.putExtra(SOCKET_INPUT_EXTRA, origIntent.getStringExtra(SOCKET_INPUT_EXTRA));
         newIntent.putExtra(API_SERVER_PID_EXTRA, origIntent.getIntExtra(API_SERVER_PID_EXTRA, -1));
         newIntent.putExtra(API_SERVER_UID_EXTRA, origIntent.getIntExtra(API_SERVER_UID_EXTRA, -1));
-        newIntent.putExtra(API_SERVER_STARTTIME_EXTRA, origIntent.getIntExtra(API_SERVER_STARTTIME_EXTRA, -1));
+        newIntent.putExtra(API_SERVER_STARTTIME_EXTRA, origIntent.getLongExtra(API_SERVER_STARTTIME_EXTRA, -1));
         newIntent.putExtra(__RETURN_DATA_CALLED_EXTRA, origIntent.getBooleanExtra(__RETURN_DATA_CALLED_EXTRA, false));
 
     }
@@ -460,7 +460,7 @@ public abstract class ResultReturner {
 
         int apiServerPid = intent.getIntExtra(API_SERVER_PID_EXTRA, -1);
         int apiServerUid = intent.getIntExtra(API_SERVER_UID_EXTRA, -1);
-        int apiServerStartTime = intent.getIntExtra(API_SERVER_STARTTIME_EXTRA, -1);
+        long apiServerStartTime = intent.getLongExtra(API_SERVER_STARTTIME_EXTRA, -1);
         if (apiServerPid < 1 || apiServerUid < 0 || apiServerStartTime < 1) {
             return  "(" +
                 "socketType=" + (isFileSystemSocket ? "filesystem" : "abstract") +
@@ -490,7 +490,7 @@ public abstract class ResultReturner {
 
         int apiServerPid = intent.getIntExtra(API_SERVER_PID_EXTRA, -1);
         int apiServerUid = intent.getIntExtra(API_SERVER_UID_EXTRA, -1);
-        int apiServerStartTime = intent.getIntExtra(API_SERVER_STARTTIME_EXTRA, -1);
+        long apiServerStartTime = intent.getLongExtra(API_SERVER_STARTTIME_EXTRA, -1);
         if (apiServerPid < 1 || apiServerUid < 0 || apiServerStartTime < 1) return null;
 
         ApplicationInfo applicationInfo = ResultReturner.context.getApplicationInfo();

@@ -11,6 +11,9 @@ on:
     - cron: "15 0 1 */2 *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest

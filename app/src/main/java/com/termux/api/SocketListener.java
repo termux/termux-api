@@ -24,6 +24,7 @@ public class SocketListener {
     private static final Pattern EXTRA_STRING = Pattern.compile("(-e|--es|--esa) +([^ ]+) +\"(.*?)(?<!\\\\)\"", Pattern.DOTALL);
     private static final Pattern EXTRA_BOOLEAN = Pattern.compile("--ez +([^ ]+) +([^ ]+)");
     private static final Pattern EXTRA_INT = Pattern.compile("--ei +([^ ]+) +(-?[0-9]+)");
+    private static final Pattern EXTRA_LONG = Pattern.compile("--el +([^ ]+) +(-?[0-9]+)(?=\\s|$)");
     private static final Pattern EXTRA_FLOAT = Pattern.compile("--ef +([^ ]+) +(-?[0-9]+(?:\\.[0-9]+))");
     private static final Pattern EXTRA_INT_LIST = Pattern.compile("--eia +([^ ]+) +(-?[0-9]+(?:,-?[0-9]+)*)");
     private static final Pattern EXTRA_LONG_LIST = Pattern.compile("--ela +([^ ]+) +(-?[0-9]+(?:,-?[0-9]+)*)");
@@ -59,6 +60,7 @@ public class SocketListener {
                                 HashMap<String, String[]> stringArrayExtras = new HashMap<>();
                                 HashMap<String, Boolean> booleanExtras = new HashMap<>();
                                 HashMap<String, Integer> intExtras = new HashMap<>();
+                                HashMap<String, Long> longExtras = new HashMap<>();
                                 HashMap<String, Float> floatExtras = new HashMap<>();
                                 HashMap<String, int[]> intArrayExtras = new HashMap<>();
                                 HashMap<String, long[]> longArrayExtras = new HashMap<>();
@@ -129,6 +131,21 @@ public class SocketListener {
                                 }
                                 cmdline = m.replaceAll("");
                         
+                                m = EXTRA_LONG.matcher(cmdline);
+                                while (m.find()) {
+                                    try {
+                                        longExtras.put(m.group(1), Long.parseLong(Objects.requireNonNull(m.group(2))));
+                                    }
+                                    catch (NumberFormatException e) {
+                                        String msg = "Invalid long extra: " + m.group(0) + "\n";
+                                        Logger.logInfo(LOG_TAG, msg);
+                                        out.write(msg);
+                                        err = true;
+                                        break;
+                                    }
+                                }
+                                cmdline = m.replaceAll("");
+
                                 m = EXTRA_FLOAT.matcher(cmdline);
                                 while (m.find()) {
                                     try {
@@ -222,6 +239,9 @@ public class SocketListener {
                                 }
                                 for (Map.Entry<String, Integer> e : intExtras.entrySet()) {
                                     intent.putExtra(e.getKey(), e.getValue());
+                                }
+                                for (Map.Entry<String, Long> e : longExtras.entrySet()) {
+                                    intent.putExtra(e.getKey(), e.getValue().longValue());
                                 }
                                 for (Map.Entry<String, Boolean> e : booleanExtras.entrySet()) {
                                     intent.putExtra(e.getKey(), e.getValue());

@@ -13,11 +13,15 @@ import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
 import androidx.credentials.Credential;
 import androidx.credentials.CredentialManager;
+import androidx.credentials.CreateCredentialResponse;
+import androidx.credentials.CreatePublicKeyCredentialRequest;
+import androidx.credentials.CreatePublicKeyCredentialResponse;
 import androidx.credentials.CredentialManagerCallback;
 import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.GetPublicKeyCredentialOption;
 import androidx.credentials.PublicKeyCredential;
+import androidx.credentials.exceptions.CreateCredentialException;
 import androidx.credentials.exceptions.GetCredentialException;
 import androidx.fragment.app.FragmentActivity;
 
@@ -36,6 +40,7 @@ public class AuthAPI {
 
     public static final String ACTION_BIOMETRIC = "biometric";
     public static final String ACTION_PASSKEY = "passkey";
+    public static final String ACTION_PASSKEY_CREATE = "passkey_create";
     public static final String ACTION_STATUS = "status";
 
     private static final int BIOMETRIC_TIMEOUT_SECONDS = 120;
@@ -51,6 +56,7 @@ public class AuthAPI {
                 postStatus(context, intent);
                 break;
             case ACTION_PASSKEY:
+            case ACTION_PASSKEY_CREATE:
                 startActivity(context, intent);
                 break;
             case ACTION_BIOMETRIC:
@@ -119,7 +125,9 @@ public class AuthAPI {
         protected void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
             String action = getIntent().getStringExtra("auth_action");
-            if (ACTION_PASSKEY.equals(action)) {
+            if (ACTION_PASSKEY_CREATE.equals(action)) {
+                startPasskeyCreate();
+            } else if (ACTION_PASSKEY.equals(action)) {
                 startPasskey();
             } else {
                 startBiometric();
@@ -166,6 +174,40 @@ public class AuthAPI {
                 .setAllowedAuthenticators(allowed)
                 .build();
             prompt.authenticate(promptInfo);
+        }
+
+        private void startPasskeyCreate() {
+            String requestJson = getIntent().getStringExtra("request");
+            if (requestJson == null || requestJson.isEmpty()) {
+                post(false, "missing_request_json", null);
+                return;
+            }
+
+            Executor executor = ContextCompat.getMainExecutor(this);
+            CancellationSignal cancellationSignal = new CancellationSignal();
+            CreatePublicKeyCredentialRequest request = new CreatePublicKeyCredentialRequest(requestJson);
+
+            CredentialManager.create(this).createCredentialAsync(
+                this,
+                request,
+                cancellationSignal,
+                executor,
+                new CredentialManagerCallback<CreateCredentialResponse, CreateCredentialException>() {
+                    @Override
+                    public void onResult(CreateCredentialResponse result) {
+                        if (result instanceof CreatePublicKeyCredentialResponse) {
+                            post(true, null,
+                                ((CreatePublicKeyCredentialResponse) result).getRegistrationResponseJson());
+                        } else {
+                            post(false, "unexpected_credential_type", null);
+                        }
+                    }
+
+                    @Override
+                    public void onError(@NonNull CreateCredentialException e) {
+                        post(false, "passkey_create_error: " + e.getMessage(), null);
+                    }
+                });
         }
 
         private void startPasskey() {

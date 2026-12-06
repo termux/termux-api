@@ -5,7 +5,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.CancellationSignal;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.JsonWriter;
+import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.biometric.BiometricManager;
@@ -55,7 +58,9 @@ public class AuthAPI {
     public static final String ACTION_SIGNAL_USER = "passkey_user";
     public static final String ACTION_STATUS = "status";
 
+    private static final String LOG_TAG = "TermuxApiAuth";
     private static final int BIOMETRIC_TIMEOUT_SECONDS = 120;
+    private static final int QUICK_ACTION_TIMEOUT_SECONDS = 10;
 
     public static void onReceive(Context context, Intent intent) {
         String action = intent.getStringExtra("auth_action");
@@ -136,11 +141,30 @@ public class AuthAPI {
     public static class AuthActivity extends FragmentActivity {
 
         private boolean posted = false;
+        private final Handler handler = new Handler(Looper.getMainLooper());
+        private final Runnable timeoutRunnable = () -> {
+            if (!posted) {
+                Log.w(LOG_TAG, "auth timeout");
+                post(false, "auth_timeout", null);
+            }
+        };
 
         @Override
         protected void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
             String action = getIntent().getStringExtra("auth_action");
+            Log.i(LOG_TAG, "AuthActivity action=" + action);
+            long timeoutSeconds;
+            if (ACTION_PASSKEY_CLEAR.equals(action)
+                || ACTION_SIGNAL_UNKNOWN.equals(action)
+                || ACTION_SIGNAL_ACCEPTED.equals(action)
+                || ACTION_SIGNAL_USER.equals(action)) {
+                timeoutSeconds = QUICK_ACTION_TIMEOUT_SECONDS;
+            } else {
+                timeoutSeconds = BIOMETRIC_TIMEOUT_SECONDS;
+            }
+            handler.postDelayed(timeoutRunnable, timeoutSeconds * 1000L);
+
             if (ACTION_PASSKEY_CREATE.equals(action)) {
                 startPasskeyCreate();
             } else if (ACTION_PASSKEY.equals(action)) {
@@ -331,13 +355,20 @@ public class AuthAPI {
                 return;
             }
             posted = true;
+            handler.removeCallbacks(timeoutRunnable);
+            Log.i(LOG_TAG, "post action=" + getIntent().getStringExtra("auth_action")
+                + " authenticated=" + authenticated + " finishing");
             AuthAPI.postResult(this, getIntent(), authenticated, error, responseJson);
-            setResult(authenticated ? RESULT_OK : RESULT_CANCELED);
-            finish();
+            runOnUiThread(() -> {
+                setResult(authenticated ? RESULT_OK : RESULT_CANCELED);
+                finish();
+                Log.i(LOG_TAG, "post finish called, finishing=" + isFinishing());
+            });
         }
 
         @Override
         protected void onDestroy() {
+            handler.removeCallbacks(timeoutRunnable);
             if (isFinishing() && !posted) {
                 post(false, "auth_cancelled", null);
             }

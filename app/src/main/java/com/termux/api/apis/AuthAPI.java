@@ -30,7 +30,7 @@ import androidx.credentials.SignalUnknownCredentialRequest;
 import androidx.credentials.exceptions.ClearCredentialException;
 import androidx.credentials.exceptions.CreateCredentialException;
 import androidx.credentials.exceptions.GetCredentialException;
-import androidx.credentials.exceptions.SignalCredentialStateException;
+import androidx.credentials.exceptions.publickeycredential.SignalCredentialStateException;
 import androidx.fragment.app.FragmentActivity;
 
 import com.termux.api.util.ResultReturner;

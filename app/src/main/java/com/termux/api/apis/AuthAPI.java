@@ -13,6 +13,7 @@ import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
 import androidx.credentials.Credential;
 import androidx.credentials.CredentialManager;
+import androidx.credentials.ClearCredentialStateRequest;
 import androidx.credentials.CreateCredentialResponse;
 import androidx.credentials.CreatePublicKeyCredentialRequest;
 import androidx.credentials.CreatePublicKeyCredentialResponse;
@@ -21,8 +22,15 @@ import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.GetPublicKeyCredentialOption;
 import androidx.credentials.PublicKeyCredential;
+import androidx.credentials.SignalAllAcceptedCredentialIdsRequest;
+import androidx.credentials.SignalCredentialStateRequest;
+import androidx.credentials.SignalCredentialStateResponse;
+import androidx.credentials.SignalCurrentUserDetailsRequest;
+import androidx.credentials.SignalUnknownCredentialRequest;
+import androidx.credentials.exceptions.ClearCredentialException;
 import androidx.credentials.exceptions.CreateCredentialException;
 import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.exceptions.SignalCredentialStateException;
 import androidx.fragment.app.FragmentActivity;
 
 import com.termux.api.util.ResultReturner;
@@ -41,6 +49,10 @@ public class AuthAPI {
     public static final String ACTION_BIOMETRIC = "biometric";
     public static final String ACTION_PASSKEY = "passkey";
     public static final String ACTION_PASSKEY_CREATE = "passkey_create";
+    public static final String ACTION_PASSKEY_CLEAR = "passkey_clear";
+    public static final String ACTION_SIGNAL_UNKNOWN = "passkey_unknown";
+    public static final String ACTION_SIGNAL_ACCEPTED = "passkey_accepted";
+    public static final String ACTION_SIGNAL_USER = "passkey_user";
     public static final String ACTION_STATUS = "status";
 
     private static final int BIOMETRIC_TIMEOUT_SECONDS = 120;
@@ -57,6 +69,10 @@ public class AuthAPI {
                 break;
             case ACTION_PASSKEY:
             case ACTION_PASSKEY_CREATE:
+            case ACTION_PASSKEY_CLEAR:
+            case ACTION_SIGNAL_UNKNOWN:
+            case ACTION_SIGNAL_ACCEPTED:
+            case ACTION_SIGNAL_USER:
                 startActivity(context, intent);
                 break;
             case ACTION_BIOMETRIC:
@@ -129,6 +145,12 @@ public class AuthAPI {
                 startPasskeyCreate();
             } else if (ACTION_PASSKEY.equals(action)) {
                 startPasskey();
+            } else if (ACTION_PASSKEY_CLEAR.equals(action)) {
+                startPasskeyClear();
+            } else if (ACTION_SIGNAL_UNKNOWN.equals(action)
+                || ACTION_SIGNAL_ACCEPTED.equals(action)
+                || ACTION_SIGNAL_USER.equals(action)) {
+                startSignal(action);
             } else {
                 startBiometric();
             }
@@ -174,6 +196,63 @@ public class AuthAPI {
                 .setAllowedAuthenticators(allowed)
                 .build();
             prompt.authenticate(promptInfo);
+        }
+
+        private void startPasskeyClear() {
+            Executor executor = ContextCompat.getMainExecutor(this);
+            CredentialManager.create(this).clearCredentialStateAsync(
+                new ClearCredentialStateRequest(),
+                new CancellationSignal(),
+                executor,
+                new CredentialManagerCallback<Void, ClearCredentialException>() {
+                    @Override
+                    public void onResult(Void result) {
+                        post(true, null, null);
+                    }
+
+                    @Override
+                    public void onError(@NonNull ClearCredentialException e) {
+                        post(false, "passkey_clear_error: " + e.getMessage(), null);
+                    }
+                });
+        }
+
+        private void startSignal(String action) {
+            String requestJson = getIntent().getStringExtra("request");
+            if (requestJson == null || requestJson.isEmpty()) {
+                post(false, "missing_request_json", null);
+                return;
+            }
+
+            SignalCredentialStateRequest request;
+            try {
+                if (ACTION_SIGNAL_UNKNOWN.equals(action)) {
+                    request = new SignalUnknownCredentialRequest(requestJson);
+                } else if (ACTION_SIGNAL_ACCEPTED.equals(action)) {
+                    request = new SignalAllAcceptedCredentialIdsRequest(requestJson);
+                } else {
+                    request = new SignalCurrentUserDetailsRequest(requestJson);
+                }
+            } catch (IllegalArgumentException e) {
+                post(false, "passkey_signal_error: " + e.getMessage(), null);
+                return;
+            }
+
+            Executor executor = ContextCompat.getMainExecutor(this);
+            CredentialManager.create(this).signalCredentialStateAsync(
+                request,
+                executor,
+                new CredentialManagerCallback<SignalCredentialStateResponse, SignalCredentialStateException>() {
+                    @Override
+                    public void onResult(SignalCredentialStateResponse result) {
+                        post(true, null, null);
+                    }
+
+                    @Override
+                    public void onError(@NonNull SignalCredentialStateException e) {
+                        post(false, "passkey_signal_error: " + e.getMessage(), null);
+                    }
+                });
         }
 
         private void startPasskeyCreate() {

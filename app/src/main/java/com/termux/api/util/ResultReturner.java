@@ -48,7 +48,7 @@ public abstract class ResultReturner {
      * An extra intent parameter which specifies a unix socket address where output from the API
      * call should be written.
      */
-    private static final String SOCKET_OUTPUT_EXTRA = "socket_output";
+    public static final String SOCKET_OUTPUT_EXTRA = "socket_output";
 
     /**
      * An extra intent parameter which specifies a unix socket address where input to the API call
@@ -68,7 +68,7 @@ public abstract class ResultReturner {
      *
      * - https://manpages.debian.org/testing/manpages-dev/getpid.2.en.html
      */
-    private static final String API_SERVER_PID_EXTRA = "api_server_pid";
+    public static final String API_SERVER_PID_EXTRA = "api_server_pid";
 
     /**
      * An `int` extra intent parameter for the `uid` of the API server that sent the command returned by

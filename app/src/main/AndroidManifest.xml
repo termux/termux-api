@@ -139,6 +139,12 @@
             android:excludeFromRecents="true"
             android:exported="false" />
 
+        <!-- Not noHistory: it must survive behind the consent dialog to get its result. -->
+        <activity android:name=".apis.VpnAPI$VpnConsentActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:exported="false" />
+
         <!-- If you see "Unresolved package" errors for ReportActivity with manifest placeholder,
              ignore it. Android Studio linter is broken and correct package name will be used at build time. -->
         <activity
@@ -215,6 +221,16 @@
 
         <service android:name=".apis.UsbAPI$UsbService"
             android:exported="false" />
+
+        <!-- Android binds a VPN app's service through this action, and only if it is protected
+             by BIND_VPN_SERVICE. -->
+        <service android:name=".apis.VpnAPI$VpnAPIService"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
 
     </application>
 

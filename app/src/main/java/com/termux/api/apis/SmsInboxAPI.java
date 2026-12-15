@@ -276,6 +276,13 @@ public class SmsInboxAPI {
         out.name("body").value(smsBody);
         out.name("_id").value(smsID);
 
+        // The subscription (SIM) the message belongs to. It is less than `0` if the subscription
+        // could not be determined.
+        index = c.getColumnIndex(SUBSCRIPTION_ID);
+        if (index >= 0) {
+            out.name("sub_id").value(c.getInt(index));
+        }
+
         out.endObject();
     }
 
@@ -326,7 +333,7 @@ public class SmsInboxAPI {
         }
     }
 
-    private static String getContactNameFromNumber(Map<String, String> cache, Context context, String number) {
+    static String getContactNameFromNumber(Map<String, String> cache, Context context, String number) {
         if (cache.containsKey(number)) {
             return cache.get(number);
         }
@@ -382,7 +389,7 @@ public class SmsInboxAPI {
     }
 
     @Nullable
-    private static String getSortOrder(String sortOrder, int offset, int limit) {
+    static String getSortOrder(String sortOrder, int offset, int limit) {
         if (sortOrder == null) {
             sortOrder = "";
         }

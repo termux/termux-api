@@ -333,7 +333,7 @@ public class SmsInboxAPI {
         }
     }
 
-    private static String getContactNameFromNumber(Map<String, String> cache, Context context, String number) {
+    static String getContactNameFromNumber(Map<String, String> cache, Context context, String number) {
         if (cache.containsKey(number)) {
             return cache.get(number);
         }
@@ -389,7 +389,7 @@ public class SmsInboxAPI {
     }
 
     @Nullable
-    private static String getSortOrder(String sortOrder, int offset, int limit) {
+    static String getSortOrder(String sortOrder, int offset, int limit) {
         if (sortOrder == null) {
             sortOrder = "";
         }

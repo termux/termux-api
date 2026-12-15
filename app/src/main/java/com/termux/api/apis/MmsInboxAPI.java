@@ -20,6 +20,7 @@ import com.termux.shared.logger.Logger;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
@@ -57,6 +58,14 @@ public class MmsInboxAPI {
     public static void onReceive(TermuxApiReceiver apiReceiver, final Context context, Intent intent) {
         Logger.logDebug(LOG_TAG, "onReceive");
 
+        // Write the content of a single part, like an image listed in `attachments`, instead of
+        // listing messages.
+        final long partID = intent.getLongExtra("part-id", -1);
+        if (partID >= 0) {
+            writePartContent(apiReceiver, context, intent, partID);
+            return;
+        }
+
         String value;
 
         final int messageOffset = intent.getIntExtra("offset", 0);
@@ -86,6 +95,25 @@ public class MmsInboxAPI {
                         messageOffset, messageLimit,
                         messageSelection, messageSortOrder,
                         messageReturnNoOrderReverse);
+            }
+        });
+    }
+
+    private static void writePartContent(TermuxApiReceiver apiReceiver, final Context context, Intent intent, final long partID) {
+        ResultReturner.returnData(apiReceiver, intent, new ResultReturner.BinaryOutput() {
+            @Override
+            public void writeResult(OutputStream out) throws Exception {
+                Uri partURI = Uri.parse("content://mms/part/" + partID);
+                try (InputStream in = context.getContentResolver().openInputStream(partURI)) {
+                    if (in == null) {
+                        throw new IOException("Failed to open MMS part " + partID);
+                    }
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = in.read(buffer)) != -1) {
+                        out.write(buffer, 0, read);
+                    }
+                }
             }
         });
     }

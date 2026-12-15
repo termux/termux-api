@@ -276,6 +276,13 @@ public class SmsInboxAPI {
         out.name("body").value(smsBody);
         out.name("_id").value(smsID);
 
+        // The subscription (SIM) the message belongs to. It is less than `0` if the subscription
+        // could not be determined.
+        index = c.getColumnIndex(SUBSCRIPTION_ID);
+        if (index >= 0) {
+            out.name("sub_id").value(c.getInt(index));
+        }
+
         out.endObject();
     }
 

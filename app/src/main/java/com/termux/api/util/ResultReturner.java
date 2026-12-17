@@ -301,6 +301,27 @@ public abstract class ResultReturner {
         return true;
     }
 
+    /**
+     * Read the raw UTF-8 input supplied on the API input socket (for example
+     * stdin piped into `termux-api`). Returns null when no input socket is
+     * attached. Callers must not log the returned data when it may be secret.
+     */
+    public static String readStringInput(Context context, Intent intent) throws IOException {
+        String inputSocketAddress = intent.getStringExtra(SOCKET_INPUT_EXTRA);
+        if (inputSocketAddress == null || inputSocketAddress.isEmpty()) return null;
+        try (LocalSocket inputSocket = new LocalSocket()) {
+            inputSocket.connect(getApiLocalSocketAddress(context, "input", inputSocketAddress));
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            byte[] buffer = new byte[1024];
+            int len;
+            InputStream in = inputSocket.getInputStream();
+            while ((len = in.read(buffer)) > 0) {
+                baos.write(buffer, 0, len);
+            }
+            return baos.toString(StandardCharsets.UTF_8.name());
+        }
+    }
+
     public static boolean shouldRunThreadForResultRunnable(Object context) {
         return !(context instanceof IntentService);
     }

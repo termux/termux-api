@@ -18,12 +18,15 @@ import androidx.credentials.Credential;
 import androidx.credentials.CredentialManager;
 import androidx.credentials.ClearCredentialStateRequest;
 import androidx.credentials.CreateCredentialResponse;
+import androidx.credentials.CreatePasswordRequest;
 import androidx.credentials.CreatePublicKeyCredentialRequest;
 import androidx.credentials.CreatePublicKeyCredentialResponse;
 import androidx.credentials.CredentialManagerCallback;
 import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.GetPasswordOption;
 import androidx.credentials.GetPublicKeyCredentialOption;
+import androidx.credentials.PasswordCredential;
 import androidx.credentials.PublicKeyCredential;
 import androidx.credentials.SignalAllAcceptedCredentialIdsRequest;
 import androidx.credentials.SignalCredentialStateRequest;
@@ -38,6 +41,9 @@ import androidx.fragment.app.FragmentActivity;
 
 import com.termux.api.util.ResultReturner;
 
+import org.json.JSONObject;
+
+import java.util.Collections;
 import java.util.concurrent.Executor;
 
 /**
@@ -50,6 +56,8 @@ import java.util.concurrent.Executor;
 public class AuthAPI {
 
     public static final String ACTION_BIOMETRIC = "biometric";
+    public static final String ACTION_PASSWORD_GET = "password_get";
+    public static final String ACTION_PASSWORD_STORE = "password_store";
     public static final String ACTION_PASSKEY = "passkey";
     public static final String ACTION_PASSKEY_CREATE = "passkey_create";
     public static final String ACTION_PASSKEY_CLEAR = "passkey_clear";
@@ -78,6 +86,8 @@ public class AuthAPI {
             case ACTION_SIGNAL_UNKNOWN:
             case ACTION_SIGNAL_ACCEPTED:
             case ACTION_SIGNAL_USER:
+            case ACTION_PASSWORD_GET:
+            case ACTION_PASSWORD_STORE:
                 startActivity(context, intent);
                 break;
             case ACTION_BIOMETRIC:
@@ -165,7 +175,11 @@ public class AuthAPI {
             }
             handler.postDelayed(timeoutRunnable, timeoutSeconds * 1000L);
 
-            if (ACTION_PASSKEY_CREATE.equals(action)) {
+            if (ACTION_PASSWORD_STORE.equals(action)) {
+                startPasswordStore();
+            } else if (ACTION_PASSWORD_GET.equals(action)) {
+                startPasswordGet();
+            } else if (ACTION_PASSKEY_CREATE.equals(action)) {
                 startPasskeyCreate();
             } else if (ACTION_PASSKEY.equals(action)) {
                 startPasskey();
@@ -220,6 +234,107 @@ public class AuthAPI {
                 .setAllowedAuthenticators(allowed)
                 .build();
             prompt.authenticate(promptInfo);
+        }
+
+        private void startPasswordStore() {
+            String username = getIntent().getStringExtra("username");
+            if (username == null || username.isEmpty()) {
+                post(false, "missing_username", null);
+                return;
+            }
+            String password = getIntent().getStringExtra("password");
+            if (password == null || password.isEmpty()) {
+                try {
+                    String input = ResultReturner.readStringInput(this, getIntent());
+                    if (input != null) {
+                        password = input;
+                    }
+                } catch (Exception e) {
+                    post(false, "password_input_error: " + e.getMessage(), null);
+                    return;
+                }
+            }
+            if (password == null || password.isEmpty()) {
+                post(false, "missing_password", null);
+                return;
+            }
+
+            Executor executor = ContextCompat.getMainExecutor(this);
+            CancellationSignal cancellationSignal = new CancellationSignal();
+            CreatePasswordRequest request;
+            try {
+                request = new CreatePasswordRequest(username, password);
+            } catch (IllegalArgumentException e) {
+                post(false, "password_store_error: " + e.getMessage(), null);
+                return;
+            }
+            CredentialManager.create(this).createCredentialAsync(
+                this,
+                request,
+                cancellationSignal,
+                executor,
+                new CredentialManagerCallback<CreateCredentialResponse, CreateCredentialException>() {
+                    @Override
+                    public void onResult(CreateCredentialResponse result) {
+                        try {
+                            JSONObject payload = new JSONObject();
+                            payload.put("username", username);
+                            payload.put("stored", true);
+                            post(true, null, payload.toString());
+                        } catch (Exception e) {
+                            post(false, "password_store_result_error", null);
+                        }
+                    }
+
+                    @Override
+                    public void onError(@NonNull CreateCredentialException e) {
+                        post(false, "password_store_error: " + e.getMessage(), null);
+                    }
+                });
+        }
+
+        private void startPasswordGet() {
+            String username = getIntent().getStringExtra("username");
+            if (username == null || username.isEmpty()) {
+                post(false, "missing_username", null);
+                return;
+            }
+
+            Executor executor = ContextCompat.getMainExecutor(this);
+            CancellationSignal cancellationSignal = new CancellationSignal();
+            GetCredentialRequest request = new GetCredentialRequest.Builder()
+                .addCredentialOption(new GetPasswordOption(
+                    Collections.singleton(username), false, Collections.emptySet()))
+                .build();
+            CredentialManager.create(this).getCredentialAsync(
+                this,
+                request,
+                cancellationSignal,
+                executor,
+                new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                    @Override
+                    public void onResult(GetCredentialResponse result) {
+                        Credential credential = result.getCredential();
+                        if (credential instanceof PasswordCredential) {
+                            PasswordCredential passwordCredential = (PasswordCredential) credential;
+                            try {
+                                JSONObject payload = new JSONObject();
+                                payload.put("username", passwordCredential.getId());
+                                payload.put("password", passwordCredential.getPassword());
+                                post(true, null, payload.toString());
+                            } catch (Exception e) {
+                                post(false, "password_get_result_error", null);
+                            }
+                        } else {
+                            post(false, "unexpected_credential_type", null);
+                        }
+                    }
+
+                    @Override
+                    public void onError(@NonNull GetCredentialException e) {
+                        post(false, "password_get_error: " + e.getMessage(), null);
+                    }
+                });
         }
 
         private void startPasskeyClear() {

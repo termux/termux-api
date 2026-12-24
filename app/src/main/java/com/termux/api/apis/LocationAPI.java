@@ -18,12 +18,12 @@ import androidx.annotation.RequiresPermission;
 
 import com.termux.api.TermuxApiReceiver;
 import com.termux.api.util.ResultReturner;
-import com.termux.api.util.ResultReturner.ResultJsonWriter;
 import com.termux.shared.android.PermissionUtils;
 import com.termux.shared.logger.Logger;
 import com.termux.shared.termux.TermuxConstants;
 
 import java.io.IOException;
+import java.io.PrintWriter;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -70,10 +70,10 @@ public class LocationAPI {
         public int onStartCommand(Intent intent, int flags, int startId) {
             Logger.logDebug(LOG_TAG, "onStartCommand");
 
-            ResultReturner.returnData(this, intent, new ResultJsonWriter() {
+            ResultReturner.returnData(this, intent, new ResultReturner.ResultWriter() {
             @RequiresPermission(Manifest.permission.ACCESS_FINE_LOCATION)
             @Override
-            public void writeJson(final JsonWriter out) throws Exception {
+            public final void writeResult(PrintWriter out) throws Exception {
                 LocationManager manager = (LocationManager) LocationService.this.getSystemService(Context.LOCATION_SERVICE);
 
                 // If on Android `>= 11` and background location permission is missing, ask user to grant it.
@@ -81,10 +81,8 @@ public class LocationAPI {
                 // - https://developer.android.com/develop/sensors-and-location/location/permissions/background
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                     !PermissionUtils.checkPermission(LocationService.this, Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
-                    out.beginObject()
-                        .name("API_ERROR")
-                        .value("Background location permission not granted." +
-                                " Grant it manually from Android Settings -> Apps -> " + TermuxConstants.TERMUX_API_APP_NAME + " -> Permissions -> Location -> Allow all the time").endObject();
+                    printErrorAsJson(out, "Background location permission not granted." +
+                        " Grant it manually from Android Settings -> Apps -> " + TermuxConstants.TERMUX_API_APP_NAME + " -> Permissions -> Location -> Allow all the time");
                     return;
                 }
 
@@ -93,10 +91,8 @@ public class LocationAPI {
                     provider = LocationManager.GPS_PROVIDER;
                 if (!(provider.equals(LocationManager.GPS_PROVIDER) || provider.equals(LocationManager.NETWORK_PROVIDER) || provider
                         .equals(LocationManager.PASSIVE_PROVIDER))) {
-                    out.beginObject()
-                            .name("API_ERROR")
-                            .value("Unsupported provider '" + provider + "' - only '" + LocationManager.GPS_PROVIDER + "', '"
-                                    + LocationManager.NETWORK_PROVIDER + "' and '" + LocationManager.PASSIVE_PROVIDER + "' supported").endObject();
+                    printErrorAsJson(out, "Unsupported provider '" + provider + "' - only '" + LocationManager.GPS_PROVIDER + "', '"
+                        + LocationManager.NETWORK_PROVIDER + "' and '" + LocationManager.PASSIVE_PROVIDER + "' supported");
                     return;
                 }
 
@@ -106,12 +102,16 @@ public class LocationAPI {
 
                 final String request = requestParam;
                 switch (request) {
-                    case REQUEST_LAST_KNOWN:
+                    case REQUEST_LAST_KNOWN: {
+                        // Print last location as a json dict on a single line followed by newline (NDJSON format).
                         Location lastKnownLocation = manager.getLastKnownLocation(provider);
-                        locationToJson(lastKnownLocation, out);
+                        JsonWriter json = new JsonWriter(out);
+                        locationToJson(lastKnownLocation, json);
+                        out.println();
                         break;
+                    }
                     case REQUEST_ONCE:
-                    case REQUEST_UPDATES:
+                    case REQUEST_UPDATES: {
                         LocationMonitorStore locationMonitorStore = new LocationMonitorStore();
 
                         CountDownLatch latch = new CountDownLatch(1);
@@ -130,13 +130,13 @@ public class LocationAPI {
                             public void onLocationChanged(Location location) {
                                 try {
                                     synchronized (out) {
-                                        if (REQUEST_UPDATES.equals(request) && !locationMonitorStore.responseReceived) {
-                                            locationMonitorStore.responseReceived = true;
-                                            out.beginArray();
-                                        }
+                                        locationMonitorStore.responseReceived = true;
 
-                                        locationToJson(location, out);
-                                        out.flush();
+                                        // Print updated location as a json dict on a single line followed by newline (NDJSON format).
+                                        JsonWriter json = new JsonWriter(out);
+                                        locationToJson(location, json);
+                                        out.println();
+                                        out.flush(); // Flush this update right now.
                                     }
                                 } catch (Exception e) {
                                     Logger.logStackTraceWithMessage(LOG_TAG, "Writing json", e);
@@ -160,7 +160,7 @@ public class LocationAPI {
                                 manager.requestLocationUpdates(provider, 5000, 1.f, locationListener, locationThread.getLooper());
                             }
                         } catch (Throwable t) {
-                            out.beginObject().name("API_ERROR").value("Failed to request location:\n" + Logger.getStackTraceString(t)).endObject();
+                            printErrorAsJson(out, "Failed to request location:\n" + Logger.getStackTraceString(t));
                             return;
                         }
 
@@ -171,14 +171,6 @@ public class LocationAPI {
                         } catch (InterruptedException e) {
                         } finally {
                             synchronized (out) {
-                                if (REQUEST_UPDATES.equals(request) && locationMonitorStore.responseReceived) {
-                                    try {
-                                        out.endArray();
-                                    } catch (IOException e) {
-                                        Logger.logStackTraceWithMessage(LOG_TAG, "Failed to end output location updates array", e);
-                                    }
-                                }
-
                                 cleanUpLocationUpdates(manager, locationMonitorStore);
                             }
 
@@ -190,11 +182,11 @@ public class LocationAPI {
                         }
 
                         break;
-                    default:
-                        out.beginObject()
-                            .name("API_ERROR")
-                            .value("Unsupported request '" + request + "' - only '" + REQUEST_LAST_KNOWN + "', '" + REQUEST_ONCE + "' and '" + REQUEST_UPDATES
-                                    + "' supported").endObject();
+                    }
+                    default: {
+                        printErrorAsJson(out, "Unsupported request '" + request + "' - only '" + REQUEST_LAST_KNOWN + "', '" + REQUEST_ONCE + "' and '" + REQUEST_UPDATES
+                            + "' supported");
+                    }
                 }
             }
         });
@@ -248,6 +240,12 @@ public class LocationAPI {
         out.name("elapsedMs").value(elapsedMs);
         out.name("provider").value(lastKnownLocation.getProvider());
         out.endObject();
+    }
+
+    static void printErrorAsJson(PrintWriter out, String error) throws IOException {
+        JsonWriter json = new JsonWriter(out);
+        json.beginObject().name("API_ERROR").value(error).endObject();
+        out.println();
     }
 
 }

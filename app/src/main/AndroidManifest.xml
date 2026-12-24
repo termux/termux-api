@@ -110,6 +110,12 @@
             android:excludeFromRecents="true"
             android:exported="false" />
 
+        <activity android:name=".apis.AuthAPI$AuthActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@style/TransparentTheme"
+            android:excludeFromRecents="true"
+            android:exported="false" />
+
         <activity android:name=".apis.NfcAPI$NfcActivity"
             android:theme="@style/DialogTheme"
             android:noHistory="true"
